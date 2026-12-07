@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -79,7 +80,7 @@ func (r *SessionRepository) GetCurrent(
 		        planned_duration_seconds, elapsed_seconds, status,
 		        break_activities, readiness_score,
 		        started_at, state_changed_at, ended_at
-		 FROM pomodoro_sessions
+		 FROM session_records
 		 WHERE user_id = $1 AND status IN ('running', 'paused')`,
 		userID,
 	))
@@ -96,7 +97,7 @@ func (r *SessionRepository) ListHistory(
 		        sessions.elapsed_seconds, sessions.status,
 		        sessions.break_activities, sessions.readiness_score,
 		        sessions.started_at, sessions.ended_at
-		 FROM pomodoro_sessions AS sessions
+		 FROM session_records AS sessions
 		 LEFT JOIN tasks ON tasks.id = sessions.task_id
 		 WHERE sessions.user_id = $1
 		   AND sessions.status IN ('completed', 'cancelled')
@@ -175,17 +176,19 @@ func (r *SessionRepository) SaveReadiness(
 func (r *SessionRepository) CountCompletedWork(
 	ctx context.Context,
 	userID int64,
+	cycleStartedAt time.Time,
 ) (int, error) {
 	var count int
 	err := r.db.QueryRow(
 		ctx,
 		`SELECT COUNT(*)
-		 FROM pomodoro_sessions
+		 FROM work_sessions
 		 WHERE user_id = $1
-		   AND session_type = 'work'
 		   AND status = 'completed'
-		   AND elapsed_seconds >= planned_duration_seconds`,
+		   AND elapsed_seconds >= planned_duration_seconds
+		   AND ended_at >= $2`,
 		userID,
+		cycleStartedAt,
 	).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count completed work sessions: %w", err)

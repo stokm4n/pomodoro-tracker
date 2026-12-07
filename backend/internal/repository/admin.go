@@ -28,13 +28,13 @@ func (r *AdminRepository) ListUsers(ctx context.Context) ([]model.AdminUserSumma
 		       u.avatar_data,
 		       (SELECT COUNT(*) FROM tasks t
 		        WHERE t.user_id = u.id AND t.deleted_at IS NULL),
-		       (SELECT COUNT(*) FROM pomodoro_sessions s
+		       (SELECT COUNT(*) FROM session_records s
 		        WHERE s.user_id = u.id
 		          AND s.session_type = 'work'
 		          AND s.status = 'completed'
 		          AND s.elapsed_seconds >= s.planned_duration_seconds),
 		       (SELECT COALESCE(SUM(s.elapsed_seconds), 0)
-		        FROM pomodoro_sessions s
+		        FROM session_records s
 		        WHERE s.user_id = u.id
 		          AND s.session_type = 'work'
 		          AND s.status = 'completed')
@@ -62,13 +62,13 @@ func (r *AdminRepository) GetUser(ctx context.Context, userID int64) (model.Admi
 		       u.avatar_data,
 		       (SELECT COUNT(*) FROM tasks t
 		        WHERE t.user_id = u.id AND t.deleted_at IS NULL),
-		       (SELECT COUNT(*) FROM pomodoro_sessions s
+		       (SELECT COUNT(*) FROM session_records s
 		        WHERE s.user_id = u.id
 		          AND s.session_type = 'work'
 		          AND s.status = 'completed'
 		          AND s.elapsed_seconds >= s.planned_duration_seconds),
 		       (SELECT COALESCE(SUM(s.elapsed_seconds), 0)
-		        FROM pomodoro_sessions s
+		        FROM session_records s
 		        WHERE s.user_id = u.id
 		          AND s.session_type = 'work'
 		          AND s.status = 'completed'),
@@ -122,12 +122,12 @@ func (r *AdminRepository) GetSystemStatistics(
 		       (SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL),
 		       (SELECT COUNT(*) FROM tasks
 		        WHERE deleted_at IS NULL AND status = 'completed'),
-		       (SELECT COUNT(*) FROM pomodoro_sessions
+		       (SELECT COUNT(*) FROM session_records
 		        WHERE session_type = 'work'
 		          AND status = 'completed'
 		          AND elapsed_seconds >= planned_duration_seconds),
 		       (SELECT COALESCE(SUM(elapsed_seconds), 0)
-		        FROM pomodoro_sessions
+		        FROM session_records
 		        WHERE session_type = 'work' AND status = 'completed')`).Scan(
 		&statistics.TotalUsers,
 		&statistics.TotalTasks,

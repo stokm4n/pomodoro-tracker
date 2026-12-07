@@ -41,6 +41,25 @@ const breakActivityOptions: Array<{
   { id: "meal", emoji: "🍽️", label: "Приём пищи", minimumMinutes: 20 },
 ];
 
+const hourMilliseconds = 60 * 60 * 1000;
+
+// Moscow is UTC+3 and the Pomodoro day starts at 04:00. Shifting the current
+// instant one hour back makes that boundary coincide with UTC midnight.
+function pomodoroDayKey(timestamp = Date.now()) {
+  return new Date(timestamp - hourMilliseconds).toISOString().slice(0, 10);
+}
+
+function millisecondsUntilNextPomodoroDay(timestamp = Date.now()) {
+  const shifted = new Date(timestamp - hourMilliseconds);
+  const nextBoundary = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate() + 1,
+    1,
+  );
+  return Math.max(0, nextBoundary - timestamp);
+}
+
 export function TimerPanel({
   selectedTaskId,
   selectedTaskTitle,
@@ -69,6 +88,7 @@ export function TimerPanel({
   const [readinessSaving, setReadinessSaving] = useState(false);
   const autoCompleting = useRef(false);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
+  const pomodoroDay = useRef(pomodoroDayKey());
 
   useEffect(() => {
     if (!token) return;
@@ -107,6 +127,67 @@ export function TimerPanel({
   }, [configuredSeconds, session]);
 
   useEffect(() => {
+    if (!token) return;
+
+    let resetTimer: number | undefined;
+    let checking = false;
+
+    const resetToWork = async () => {
+      const currentDay = pomodoroDayKey();
+      if (currentDay === pomodoroDay.current || checking) return;
+
+      pomodoroDay.current = currentDay;
+      checking = true;
+      autoCompleting.current = true;
+      setBreakPlan(null);
+      setSelectedBreakActivities([]);
+      setPendingBreakPlan(null);
+      setReadinessSessionID(null);
+      setDeepFocusActive(false);
+      setSession(null);
+      setSessionType("work");
+      setError("");
+
+      try {
+        const currentSession = await sessionsApi.getCurrentSession(token);
+        applyStartedSession(currentSession);
+        if (currentSession.session_type === "work") {
+          onSelectTask(currentSession.task_id);
+        }
+      } catch (requestError) {
+        if (!(requestError instanceof ApiError && requestError.status === 404)) {
+          handleError(requestError);
+        }
+      } finally {
+        checking = false;
+        scheduleReset();
+      }
+    };
+
+    const checkAfterWake = () => {
+      if (document.visibilityState === "visible") void resetToWork();
+    };
+    const scheduleReset = () => {
+      if (resetTimer !== undefined) window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(
+        () => void resetToWork(),
+        millisecondsUntilNextPomodoroDay() + 100,
+      );
+    };
+
+    scheduleReset();
+    document.addEventListener("visibilitychange", checkAfterWake);
+    window.addEventListener("focus", checkAfterWake);
+    window.addEventListener("pageshow", checkAfterWake);
+    return () => {
+      if (resetTimer !== undefined) window.clearTimeout(resetTimer);
+      document.removeEventListener("visibilitychange", checkAfterWake);
+      window.removeEventListener("focus", checkAfterWake);
+      window.removeEventListener("pageshow", checkAfterWake);
+    };
+  }, [token]);
+
+  useEffect(() => {
     if (
       !session ||
       !settings?.notifications_enabled ||
@@ -138,6 +219,7 @@ export function TimerPanel({
     const tickStream = new EventSource("/api/timer/ticks");
 
     const updateTimer = () => {
+      if (pomodoroDayKey(Date.parse(session.started_at)) !== pomodoroDayKey()) return;
       const next = Math.max(0, Math.ceil((finishAt - Date.now()) / 1000));
       setRemainingSeconds(next);
       if (next > 0 || autoCompleting.current) return;

@@ -19,6 +19,8 @@ type sessionRepositoryStub struct {
 	currentErr        error
 	completeResult    model.PomodoroSession
 	completedWork     int
+	countStartedAt    time.Time
+	cancelledSession  int64
 }
 
 func (r *sessionRepositoryStub) Start(
@@ -55,12 +57,14 @@ func (r *sessionRepositoryStub) Complete(context.Context, int64, int64) (model.P
 	return r.completeResult, nil
 }
 
-func (r *sessionRepositoryStub) CountCompletedWork(context.Context, int64) (int, error) {
+func (r *sessionRepositoryStub) CountCompletedWork(_ context.Context, _ int64, cycleStartedAt time.Time) (int, error) {
+	r.countStartedAt = cycleStartedAt
 	return r.completedWork, nil
 }
 
-func (r *sessionRepositoryStub) Cancel(context.Context, int64, int64) (model.PomodoroSession, error) {
-	return model.PomodoroSession{}, nil
+func (r *sessionRepositoryStub) Cancel(_ context.Context, _ int64, sessionID int64) (model.PomodoroSession, error) {
+	r.cancelledSession = sessionID
+	return model.PomodoroSession{ID: sessionID, Status: "cancelled"}, nil
 }
 
 func (r *sessionRepositoryStub) SaveReadiness(
@@ -156,6 +160,7 @@ func TestSessionCurrentCalculatesRunningTime(t *testing.T) {
 		PlannedDurationSeconds: 1500,
 		ElapsedSeconds:         120,
 		Status:                 "running",
+		StartedAt:              now.Add(-2 * time.Minute),
 		StateChangedAt:         now.Add(-20 * time.Second),
 	}}
 	sessions := NewSessionService(repositoryStub, &sessionSettingsStub{})
@@ -167,6 +172,25 @@ func TestSessionCurrentCalculatesRunningTime(t *testing.T) {
 	}
 	if result.ElapsedSeconds != 140 || result.RemainingSeconds != 1360 {
 		t.Fatalf("unexpected timer values: elapsed=%d remaining=%d", result.ElapsedSeconds, result.RemainingSeconds)
+	}
+}
+
+func TestSessionCurrentCancelsTimerFromPreviousPomodoroDay(t *testing.T) {
+	now := time.Date(2026, time.December, 2, 10, 0, 0, 0, moscowLocation)
+	repositoryStub := &sessionRepositoryStub{currentResult: model.PomodoroSession{
+		ID:        42,
+		Status:    "paused",
+		StartedAt: time.Date(2026, time.December, 1, 23, 0, 0, 0, moscowLocation),
+	}}
+	sessions := NewSessionService(repositoryStub, &sessionSettingsStub{})
+	sessions.now = func() time.Time { return now }
+
+	_, err := sessions.Current(context.Background(), 1)
+	if !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound, got %v", err)
+	}
+	if repositoryStub.cancelledSession != 42 {
+		t.Fatalf("expected session 42 to be cancelled, got %d", repositoryStub.cancelledSession)
 	}
 }
 
@@ -215,6 +239,55 @@ func TestSessionCompleteSelectsLongBreakAfterFourthWork(t *testing.T) {
 	}
 	if result.NextSessionType != "long_break" {
 		t.Fatalf("expected long_break, got %s", result.NextSessionType)
+	}
+}
+
+func TestSessionCompleteCountsWorkFromFourAM(t *testing.T) {
+	now := time.Date(2026, time.November, 29, 2, 30, 0, 0, moscowLocation)
+	repositoryStub := &sessionRepositoryStub{
+		completeResult: model.PomodoroSession{
+			SessionType: "work", Status: "completed",
+			PlannedDurationSeconds: 1500, ElapsedSeconds: 1500,
+		},
+		completedWork: 1,
+	}
+	sessions := NewSessionService(repositoryStub, &sessionSettingsStub{})
+	sessions.now = func() time.Time { return now }
+
+	_, err := sessions.Complete(context.Background(), 1, 10)
+	if err != nil {
+		t.Fatalf("Complete() returned an error: %v", err)
+	}
+	want := time.Date(2026, time.November, 28, 4, 0, 0, 0, moscowLocation)
+	if !repositoryStub.countStartedAt.Equal(want) {
+		t.Fatalf("expected cycle to start at %v, got %v", want, repositoryStub.countStartedAt)
+	}
+}
+
+func TestPomodoroCycleStartsAtFourAM(t *testing.T) {
+	tests := []struct {
+		name string
+		now  time.Time
+		want time.Time
+	}{
+		{
+			name: "before reset belongs to previous day",
+			now:  time.Date(2026, time.November, 29, 3, 59, 59, 0, moscowLocation),
+			want: time.Date(2026, time.November, 28, 4, 0, 0, 0, moscowLocation),
+		},
+		{
+			name: "at reset starts a new day",
+			now:  time.Date(2026, time.November, 29, 4, 0, 0, 0, moscowLocation),
+			want: time.Date(2026, time.November, 29, 4, 0, 0, 0, moscowLocation),
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := pomodoroCycleStart(test.now); !got.Equal(test.want) {
+				t.Fatalf("expected %v, got %v", test.want, got)
+			}
+		})
 	}
 }
 

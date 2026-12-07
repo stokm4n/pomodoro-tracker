@@ -45,7 +45,7 @@ func (r *StatisticsRepository) Get(
 		 FROM (
 			SELECT session_type, status, planned_duration_seconds,
 			       elapsed_seconds, started_at AS event_time
-			FROM pomodoro_sessions
+			FROM session_records
 			WHERE user_id = $1
 		 ) AS filtered_sessions
 		 WHERE `+statisticsPeriodCondition,
@@ -89,7 +89,7 @@ func (r *StatisticsRepository) Get(
 		 FROM (
 			SELECT started_at AS event_time, elapsed_seconds,
 			       planned_duration_seconds
-			FROM pomodoro_sessions
+			FROM session_records
 			WHERE user_id = $1
 			  AND session_type = 'work'
 			  AND status = 'completed'
@@ -126,7 +126,7 @@ func (r *StatisticsRepository) Get(
 			       tasks.id AS task_id,
 			       tasks.title,
 			       tasks.deleted_at IS NOT NULL AS deleted
-			FROM pomodoro_sessions AS sessions
+			FROM session_records AS sessions
 			JOIN tasks ON tasks.id = sessions.task_id
 			WHERE sessions.user_id = $1
 			  AND sessions.session_type = 'work'
@@ -164,12 +164,12 @@ func (r *StatisticsRepository) Get(
 			       breaks.readiness_score,
 			       (
 			           SELECT MIN(work_sessions.started_at)
-			           FROM pomodoro_sessions AS work_sessions
+			           FROM session_records AS work_sessions
 			           WHERE work_sessions.user_id = breaks.user_id
 			             AND work_sessions.session_type = 'work'
 			             AND work_sessions.started_at >= breaks.ended_at
 			       ) AS next_work_started_at
-			FROM pomodoro_sessions AS breaks
+			FROM session_records AS breaks
 			WHERE breaks.user_id = $1
 			  AND breaks.session_type IN ('short_break', 'long_break')
 			  AND breaks.status = 'completed'
@@ -237,7 +237,7 @@ func (r *StatisticsRepository) GetLeaderboard(
 			           WHERE elapsed_seconds >= planned_duration_seconds
 			       ) AS total_completed_pomodoros,
 			       COALESCE(SUM(elapsed_seconds), 0) AS total_focus_seconds
-			FROM pomodoro_sessions
+			FROM session_records
 			WHERE session_type = 'work' AND status = 'completed'
 			GROUP BY user_id
 		), completed_task_totals AS (
@@ -248,7 +248,7 @@ func (r *StatisticsRepository) GetLeaderboard(
 		), activity_days AS (
 			SELECT user_id,
 			       (started_at AT TIME ZONE 'Europe/Moscow')::DATE AS activity_date
-			FROM pomodoro_sessions
+			FROM session_records
 			WHERE session_type = 'work' AND status = 'completed'
 			GROUP BY user_id, (started_at AT TIME ZONE 'Europe/Moscow')::DATE
 		), activity_groups AS (
@@ -276,7 +276,7 @@ func (r *StatisticsRepository) GetLeaderboard(
 			       ) AS completed_pomodoros,
 			       COALESCE(SUM(s.elapsed_seconds), 0) AS focus_seconds
 			FROM users AS u
-			LEFT JOIN pomodoro_sessions AS s
+			LEFT JOIN session_records AS s
 			  ON s.user_id = u.id
 			 AND s.session_type = 'work'
 			 AND s.status = 'completed'

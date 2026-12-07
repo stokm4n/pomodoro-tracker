@@ -28,7 +28,7 @@ type sessionRepository interface {
 	Complete(context.Context, int64, int64) (model.PomodoroSession, error)
 	Cancel(context.Context, int64, int64) (model.PomodoroSession, error)
 	SaveReadiness(context.Context, int64, int64, int) (model.PomodoroSession, error)
-	CountCompletedWork(context.Context, int64) (int, error)
+	CountCompletedWork(context.Context, int64, time.Time) (int, error)
 }
 
 type sessionSettingsRepository interface {
@@ -98,6 +98,20 @@ func (s *SessionService) Current(
 	userID int64,
 ) (model.PomodoroSession, error) {
 	session, err := s.sessions.GetCurrent(ctx, userID)
+	if err != nil {
+		return s.mapResult(session, err)
+	}
+
+	// An interval left open before the 04:00 Moscow reset must not carry over
+	// into the next Pomodoro day. Cancel it so that it remains visible in the
+	// history, but return the same result as if there were no active timer.
+	if session.StartedAt.Before(pomodoroCycleStart(s.now())) {
+		cancelled, cancelErr := s.sessions.Cancel(ctx, userID, session.ID)
+		if _, cancelErr = s.mapResult(cancelled, cancelErr); cancelErr != nil {
+			return model.PomodoroSession{}, cancelErr
+		}
+		return model.PomodoroSession{}, ErrSessionNotFound
+	}
 	return s.mapResult(session, err)
 }
 
@@ -133,7 +147,7 @@ func (s *SessionService) Complete(ctx context.Context, userID, sessionID int64) 
 		return completion, nil
 	}
 
-	completedWork, err := s.sessions.CountCompletedWork(ctx, userID)
+	completedWork, err := s.sessions.CountCompletedWork(ctx, userID, pomodoroCycleStart(s.now()))
 	if err != nil {
 		return SessionCompletion{}, err
 	}
@@ -144,6 +158,29 @@ func (s *SessionService) Complete(ctx context.Context, userID, sessionID int64) 
 		completion.NextSessionType = "long_break"
 	}
 	return completion, nil
+}
+
+var moscowLocation = time.FixedZone("Europe/Moscow", 3*60*60)
+
+// pomodoroCycleStart returns the beginning of the current Pomodoro day.
+// A new cycle starts at 04:00 Moscow time, so sessions completed after
+// midnight but before 04:00 still belong to the previous day.
+func pomodoroCycleStart(now time.Time) time.Time {
+	localNow := now.In(moscowLocation)
+	cycleStart := time.Date(
+		localNow.Year(),
+		localNow.Month(),
+		localNow.Day(),
+		4,
+		0,
+		0,
+		0,
+		moscowLocation,
+	)
+	if localNow.Before(cycleStart) {
+		cycleStart = cycleStart.AddDate(0, 0, -1)
+	}
+	return cycleStart
 }
 
 func (s *SessionService) Cancel(ctx context.Context, userID, sessionID int64) (model.PomodoroSession, error) {
