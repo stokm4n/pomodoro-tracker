@@ -36,12 +36,21 @@ func (r *SessionRepository) Start(
 	durationSeconds int,
 	breakActivities []string,
 ) (model.PomodoroSession, error) {
+	if sessionType != "work" {
+		return r.startBreak(ctx, userID, sessionType, durationSeconds, breakActivities)
+	}
+	return r.startWork(ctx, userID, taskID, durationSeconds)
+}
+
+func (r *SessionRepository) startWork(
+	ctx context.Context, userID int64, taskID *int64, durationSeconds int,
+) (model.PomodoroSession, error) {
 	session, err := scanSession(r.db.QueryRow(
 		ctx,
 		`INSERT INTO pomodoro_sessions (
-			user_id, task_id, session_type, planned_duration_seconds, break_activities
+			user_id, task_id, session_type, planned_duration_seconds
 		)
-		SELECT $1, $2::BIGINT, $3, $4, $5::TEXT[]
+		SELECT $1, $2::BIGINT, 'work', $3
 		WHERE $2::BIGINT IS NULL OR EXISTS (
 			SELECT 1 FROM tasks
 			WHERE id = $2::BIGINT AND user_id = $1
@@ -49,14 +58,45 @@ func (r *SessionRepository) Start(
 		)
 		RETURNING id, user_id, task_id, session_type,
 		          planned_duration_seconds, elapsed_seconds, status,
-		          break_activities, readiness_score,
+		          ARRAY[]::TEXT[], NULL::SMALLINT,
 		          started_at, state_changed_at, ended_at`,
-		userID,
-		taskID,
-		sessionType,
-		durationSeconds,
-		breakActivities,
+		userID, taskID, durationSeconds,
 	))
+	return mapStartResult(session, err)
+}
+
+func (r *SessionRepository) startBreak(
+	ctx context.Context, userID int64,
+	sessionType string, durationSeconds int, breakActivities []string,
+) (model.PomodoroSession, error) {
+	session, err := scanSession(r.db.QueryRow(
+		ctx,
+		`WITH inserted AS (
+			INSERT INTO breaks (user_id, break_type, planned_duration_seconds)
+			VALUES ($1, $2, $3)
+			RETURNING id, user_id, break_type,
+			          planned_duration_seconds, elapsed_seconds, status,
+			          readiness_score, started_at, state_changed_at, ended_at
+		), activities AS (
+			INSERT INTO break_activities (break_id, activity_code, selection_order)
+			SELECT inserted.id, activity.code, activity.position::INTEGER
+			FROM inserted
+			CROSS JOIN UNNEST($4::TEXT[]) WITH ORDINALITY AS activity(code, position)
+			RETURNING activity_code, selection_order
+		)
+		SELECT inserted.id, inserted.user_id, NULL::BIGINT, inserted.break_type,
+		       inserted.planned_duration_seconds, inserted.elapsed_seconds,
+		       inserted.status,
+		       ARRAY(SELECT activity_code FROM activities ORDER BY selection_order),
+		       inserted.readiness_score, inserted.started_at,
+		       inserted.state_changed_at, inserted.ended_at
+		FROM inserted`,
+		userID, sessionType, durationSeconds, breakActivities,
+	))
+	return mapStartResult(session, err)
+}
+
+func mapStartResult(session model.PomodoroSession, err error) (model.PomodoroSession, error) {
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrSessionNotFound) {
 		return model.PomodoroSession{}, ErrSessionTaskNotFound
 	}
@@ -157,16 +197,18 @@ func (r *SessionRepository) SaveReadiness(
 ) (model.PomodoroSession, error) {
 	return scanSession(r.db.QueryRow(
 		ctx,
-		`UPDATE pomodoro_sessions
+		`UPDATE breaks AS session
 		 SET readiness_score = $3
 		 WHERE id = $1
 		   AND user_id = $2
-		   AND session_type IN ('short_break', 'long_break')
 		   AND status = 'completed'
-		 RETURNING id, user_id, task_id, session_type,
-		           planned_duration_seconds, elapsed_seconds, status,
-		           break_activities, readiness_score,
-		           started_at, state_changed_at, ended_at`,
+		 RETURNING session.id, session.user_id, NULL::BIGINT,
+		           session.break_type, session.planned_duration_seconds,
+		           session.elapsed_seconds, session.status,
+		           ARRAY(SELECT activity_code FROM break_activities
+		                 WHERE break_id = session.id ORDER BY selection_order),
+		           session.readiness_score, session.started_at,
+		           session.state_changed_at, session.ended_at`,
 		sessionID,
 		userID,
 		score,
@@ -182,8 +224,9 @@ func (r *SessionRepository) CountCompletedWork(
 	err := r.db.QueryRow(
 		ctx,
 		`SELECT COUNT(*)
-		 FROM work_sessions
+		 FROM pomodoro_sessions
 		 WHERE user_id = $1
+		   AND session_type = 'work'
 		   AND status = 'completed'
 		   AND elapsed_seconds >= planned_duration_seconds
 		   AND ended_at >= $2`,
@@ -202,53 +245,62 @@ func (r *SessionRepository) changeState(
 	sessionID int64,
 	action string,
 ) (model.PomodoroSession, error) {
-	var query string
+	var assignment, allowedStatus string
 	switch action {
 	case "pause":
-		query = `UPDATE pomodoro_sessions
-		 SET elapsed_seconds = LEAST(
+		assignment = `elapsed_seconds = LEAST(
 		         planned_duration_seconds,
 		         elapsed_seconds + GREATEST(
 		             0, FLOOR(EXTRACT(EPOCH FROM (NOW() - state_changed_at)))::INTEGER
 		         )
 		     ),
-		     status = 'paused', state_changed_at = NOW()
-		 WHERE id = $1 AND user_id = $2 AND status = 'running'
-		 RETURNING id, user_id, task_id, session_type,
-		           planned_duration_seconds, elapsed_seconds, status,
-		           break_activities, readiness_score,
-		           started_at, state_changed_at, ended_at`
+		     status = 'paused', state_changed_at = NOW()`
+		allowedStatus = "status = 'running'"
 	case "resume":
-		query = `UPDATE pomodoro_sessions
-		 SET status = 'running', state_changed_at = NOW()
-		 WHERE id = $1 AND user_id = $2 AND status = 'paused'
-		 RETURNING id, user_id, task_id, session_type,
-		           planned_duration_seconds, elapsed_seconds, status,
-		           break_activities, readiness_score,
-		           started_at, state_changed_at, ended_at`
+		assignment = `status = 'running', state_changed_at = NOW()`
+		allowedStatus = "status = 'paused'"
 	case "complete", "cancel":
 		status := "completed"
 		if action == "cancel" {
 			status = "cancelled"
 		}
-		query = fmt.Sprintf(`UPDATE pomodoro_sessions
-		 SET elapsed_seconds = LEAST(
+		assignment = fmt.Sprintf(`elapsed_seconds = LEAST(
 		         planned_duration_seconds,
 		         elapsed_seconds + CASE WHEN status = 'running' THEN GREATEST(
 		             0, FLOOR(EXTRACT(EPOCH FROM (NOW() - state_changed_at)))::INTEGER
 		         ) ELSE 0 END
 		     ),
-		     status = '%s', state_changed_at = NOW(), ended_at = NOW()
-		 WHERE id = $1 AND user_id = $2 AND status IN ('running', 'paused')
-		 RETURNING id, user_id, task_id, session_type,
-		           planned_duration_seconds, elapsed_seconds, status,
-		           break_activities, readiness_score,
-		           started_at, state_changed_at, ended_at`, status)
+		     status = '%s', state_changed_at = NOW(), ended_at = NOW()`, status)
+		allowedStatus = "status IN ('running', 'paused')"
 	default:
 		return model.PomodoroSession{}, ErrInvalidSessionState
 	}
 
-	session, err := scanSession(r.db.QueryRow(ctx, query, sessionID, userID))
+	workQuery := fmt.Sprintf(`UPDATE pomodoro_sessions AS session
+		SET %s
+		WHERE id = $1 AND user_id = $2 AND %s
+		RETURNING session.id, session.user_id, session.task_id,
+		          session.session_type, session.planned_duration_seconds,
+		          session.elapsed_seconds, session.status,
+		          ARRAY[]::TEXT[], NULL::SMALLINT,
+		          session.started_at, session.state_changed_at, session.ended_at`,
+		assignment, allowedStatus)
+	breakQuery := fmt.Sprintf(`UPDATE breaks AS session
+		SET %s
+		WHERE id = $1 AND user_id = $2 AND %s
+		RETURNING session.id, session.user_id, NULL::BIGINT,
+		          session.break_type, session.planned_duration_seconds,
+		          session.elapsed_seconds, session.status,
+		          ARRAY(SELECT activity_code FROM break_activities
+		                WHERE break_id = session.id ORDER BY selection_order),
+		          session.readiness_score, session.started_at,
+		          session.state_changed_at, session.ended_at`,
+		assignment, allowedStatus)
+
+	session, err := scanSession(r.db.QueryRow(ctx, workQuery, sessionID, userID))
+	if errors.Is(err, ErrSessionNotFound) {
+		session, err = scanSession(r.db.QueryRow(ctx, breakQuery, sessionID, userID))
+	}
 	if errors.Is(err, ErrSessionNotFound) {
 		return model.PomodoroSession{}, ErrInvalidSessionState
 	}
