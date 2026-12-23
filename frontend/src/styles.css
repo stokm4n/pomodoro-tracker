@@ -3314,6 +3314,15 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
   font-size: clamp(44px, 6vw, 62px);
 }
 
+.timer-card-embedded .timer-clock--growth .tomato-growth__time-row strong {
+  position: static;
+  z-index: auto;
+  font-family: inherit;
+  font-size: 16px;
+  letter-spacing: normal;
+  line-height: normal;
+}
+
 .timer-error {
   width: 100%;
   margin-top: 20px;
