@@ -27,6 +27,14 @@ func (r *settingsRepositoryStub) Update(
 	return settings, nil
 }
 
+func (r *settingsRepositoryStub) UpdateTimerDisplay(
+	_ context.Context, userID int64, display string,
+) (model.Settings, error) {
+	r.updated.UserID = userID
+	r.updated.TimerDisplay = display
+	return r.updated, nil
+}
+
 func TestSettingsUpdate(t *testing.T) {
 	repositoryStub := &settingsRepositoryStub{}
 	service := NewSettingsService(repositoryStub)

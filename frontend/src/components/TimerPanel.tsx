@@ -4,6 +4,7 @@ import * as settingsApi from "../api/settings";
 import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useLofiPlayer } from "../context/LofiPlayerContext";
+import { TomatoGrowth } from "./TomatoGrowth";
 import type {
   BreakActivity,
   PomodoroSession,
@@ -60,6 +61,11 @@ function millisecondsUntilNextPomodoroDay(timestamp = Date.now()) {
   return Math.max(0, nextBoundary - timestamp);
 }
 
+function formatTimer(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 export function TimerPanel({
   selectedTaskId,
   selectedTaskTitle,
@@ -86,6 +92,8 @@ export function TimerPanel({
   } | null>(null);
   const [readinessSessionID, setReadinessSessionID] = useState<number | null>(null);
   const [readinessSaving, setReadinessSaving] = useState(false);
+  const [completedInterval, setCompletedInterval] = useState<PomodoroSession | null>(null);
+  const dialogActionPending = useRef(false);
   const autoCompleting = useRef(false);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const pomodoroDay = useRef(pomodoroDayKey());
@@ -356,6 +364,7 @@ export function TimerPanel({
   }
 
   function handleCompletedSession(completion: sessionsApi.SessionCompletionResponse) {
+    setCompletedInterval(completion.session);
     prepareNextInterval(completion.next_session_type);
     notifyAboutCompletion(completion);
 
@@ -380,7 +389,8 @@ export function TimerPanel({
   }
 
   async function finishBreakPlanning(skip = false) {
-    if (!token || !breakPlan) return;
+    if (!token || !breakPlan || busy || dialogActionPending.current) return;
+    dialogActionPending.current = true;
     const plan = {
       sessionType: breakPlan.sessionType,
       activities: skip ? [] : selectedBreakActivities,
@@ -397,12 +407,14 @@ export function TimerPanel({
     } catch (requestError) {
       handleError(requestError);
     } finally {
+      dialogActionPending.current = false;
       setBusy(false);
     }
   }
 
   async function continueAfterBreak(score: number | null) {
-    if (!token || readinessSessionID === null) return;
+    if (!token || readinessSessionID === null || busy || dialogActionPending.current) return;
+    dialogActionPending.current = true;
     setReadinessSaving(true);
     setBusy(true);
     setError("");
@@ -417,6 +429,7 @@ export function TimerPanel({
     } catch (requestError) {
       handleError(requestError);
     } finally {
+      dialogActionPending.current = false;
       setReadinessSaving(false);
       setBusy(false);
     }
@@ -558,9 +571,29 @@ export function TimerPanel({
     await activeWakeLock.release().catch(() => undefined);
   }
 
-  const minutes = Math.floor(remainingSeconds / 60);
-  const seconds = remainingSeconds % 60;
-  const timerText = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  const timerText = formatTimer(remainingSeconds);
+  const showGrowth = settings?.timer_display === "growth";
+  const growthSession = session ?? ((breakPlan || readinessSessionID !== null) ? completedInterval : null);
+  const growthRemaining = session
+    ? remainingSeconds
+    : (growthSession?.remaining_seconds ?? configuredSeconds);
+  const growthProgress = growthSession && growthSession.planned_duration_seconds > 0
+    ? Math.max(0, Math.min(1, 1 - growthRemaining / growthSession.planned_duration_seconds))
+    : 0;
+
+  useEffect(() => {
+    if (!breakPlan && readinessSessionID === null) return;
+    function skipOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      if (event.repeat || busy || dialogActionPending.current) return;
+      if (breakPlan) void finishBreakPlanning(true);
+      else void continueAfterBreak(null);
+    }
+
+    document.addEventListener("keydown", skipOnEscape, true);
+    return () => document.removeEventListener("keydown", skipOnEscape, true);
+  });
 
   useEffect(() => {
     if (!session) {
@@ -604,7 +637,7 @@ export function TimerPanel({
                 ))}
               </div>
 
-              <div className={`timer-clock ${session?.status === "running" ? "is-running" : ""}`}>
+              <div className={`timer-clock ${showGrowth ? "timer-clock--growth" : ""} ${session?.status === "running" ? "is-running" : ""}`}>
                 <span className="timer-state">
                   {session?.status === "running"
                     ? "Идёт отсчёт"
@@ -612,7 +645,9 @@ export function TimerPanel({
                       ? "На паузе"
                       : "Готов к запуску"}
                 </span>
-                <strong aria-live="polite">{timerText}</strong>
+                {showGrowth
+                  ? <TomatoGrowth progress={growthProgress} timerText={formatTimer(growthRemaining)} />
+                  : <strong aria-live="polite">{timerText}</strong>}
                 <span>{sessionLabels[session?.session_type ?? sessionType]}</span>
               </div>
 
@@ -667,7 +702,9 @@ export function TimerPanel({
                 ? selectedTaskTitle ?? "Сессия без задачи"
                 : sessionLabels[session?.session_type ?? sessionType]}
             </p>
-            <strong className="deep-focus-time" aria-live="polite">{timerText}</strong>
+            {showGrowth
+              ? <TomatoGrowth progress={growthProgress} timerText={formatTimer(growthRemaining)} />
+              : <strong className="deep-focus-time" aria-live="polite">{timerText}</strong>}
             <span className="deep-focus-status">
               {session?.status === "paused"
                 ? "На паузе"
@@ -740,9 +777,10 @@ export function TimerPanel({
                 className="text-button"
                 type="button"
                 disabled={busy}
+                aria-keyshortcuts="Escape"
                 onClick={() => finishBreakPlanning(true)}
               >
-                Пропустить и начать перерыв
+                Пропустить и начать перерыв <kbd className="timer-shortcut">Esc</kbd>
               </button>
             </div>
           </section>
@@ -772,9 +810,10 @@ export function TimerPanel({
               className="text-button"
               type="button"
               disabled={readinessSaving}
+              aria-keyshortcuts="Escape"
               onClick={() => continueAfterBreak(null)}
             >
-              Пропустить и начать работу
+              Пропустить и начать работу <kbd className="timer-shortcut">Esc</kbd>
             </button>
           </section>
         </div>

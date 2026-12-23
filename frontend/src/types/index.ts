@@ -53,6 +53,8 @@ export type NotificationSound =
   | "bell"
   | "digital";
 
+export type TimerDisplay = "classic" | "growth";
+
 export interface Settings {
   user_id: number;
   work_duration_minutes: number;
@@ -61,10 +63,11 @@ export interface Settings {
   notifications_enabled: boolean;
   notification_sound: NotificationSound;
   notification_volume: number;
+  timer_display: TimerDisplay;
   updated_at: string;
 }
 
-export type SettingsInput = Omit<Settings, "user_id" | "updated_at">;
+export type SettingsInput = Omit<Settings, "user_id" | "timer_display" | "updated_at">;
 
 export type SessionType = "work" | "short_break" | "long_break";
 export type SessionStatus = "running" | "paused" | "completed" | "cancelled";

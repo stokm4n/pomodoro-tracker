@@ -15,11 +15,13 @@ var (
 	ErrInvalidNotificationSound  = errors.New("notification sound must be 'classic', 'soft', 'bell' or 'digital'")
 	ErrInvalidNotificationVolume = errors.New("notification volume must be between 0 and 100")
 	ErrSettingsNotFound          = errors.New("settings not found")
+	ErrInvalidTimerDisplay       = errors.New("timer display must be 'classic' or 'growth'")
 )
 
 type settingsRepository interface {
 	GetByUser(context.Context, int64) (model.Settings, error)
 	Update(context.Context, model.Settings) (model.Settings, error)
+	UpdateTimerDisplay(context.Context, int64, string) (model.Settings, error)
 }
 
 type SettingsService struct {
@@ -63,6 +65,17 @@ func (s *SettingsService) Update(
 		return model.Settings{}, ErrSettingsNotFound
 	}
 	return updated, err
+}
+
+func (s *SettingsService) UpdateTimerDisplay(ctx context.Context, userID int64, display string) (model.Settings, error) {
+	if display != "classic" && display != "growth" {
+		return model.Settings{}, ErrInvalidTimerDisplay
+	}
+	settings, err := s.settings.UpdateTimerDisplay(ctx, userID, display)
+	if errors.Is(err, repository.ErrSettingsNotFound) {
+		return model.Settings{}, ErrSettingsNotFound
+	}
+	return settings, err
 }
 
 func validNotificationSound(sound string) bool {

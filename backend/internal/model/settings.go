@@ -11,5 +11,6 @@ type Settings struct {
 	NotificationsEnabled bool      `json:"notifications_enabled"`
 	NotificationSound    string    `json:"notification_sound"`
 	NotificationVolume   int       `json:"notification_volume"`
+	TimerDisplay         string    `json:"timer_display"`
 	UpdatedAt            time.Time `json:"updated_at"`
 }

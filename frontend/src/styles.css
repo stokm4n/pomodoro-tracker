@@ -1564,6 +1564,77 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
   text-transform: uppercase;
 }
 
+.timer-clock--growth {
+  gap: 4px;
+}
+
+.tomato-growth {
+  display: grid;
+  justify-items: center;
+  width: min(45vw, 174px);
+}
+
+.tomato-growth svg {
+  display: block;
+  width: 100%;
+}
+
+.tomato-growth__stage {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.tomato-growth__part {
+  transition: transform 1s linear;
+}
+
+.tomato-growth__stem {
+  transition: stroke-dashoffset 1s linear;
+}
+
+.tomato-growth__fruit {
+  transition: fill 1s linear;
+}
+
+.deep-focus-content .tomato-growth {
+  width: min(56vw, 36dvh, 300px);
+  margin: 18px 0;
+}
+
+.deep-focus-content .tomato-growth__stage {
+  color: #d8d0c7;
+}
+
+.timer-display-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.timer-display-options [aria-pressed="true"] {
+  border-color: var(--tomato);
+  box-shadow: inset 0 0 0 1px var(--tomato);
+}
+
+.timer-shortcut {
+  margin-inline-start: 4px;
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.8em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tomato-growth__part,
+  .tomato-growth__stem,
+  .tomato-growth__fruit {
+    transition: none;
+  }
+}
+
 .timer-controls {
   display: flex;
   min-height: 46px;

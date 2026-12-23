@@ -5,10 +5,11 @@ import {
   type FormEvent,
 } from "react";
 import { ApiError } from "../api/client";
+import { getSettings, updateTimerDisplay } from "../api/settings";
 import { Achievements } from "../components/Achievements";
 import { AppHeader } from "../components/AppHeader";
 import { useAuth } from "../context/AuthContext";
-import type { AppView } from "../types";
+import type { AppView, TimerDisplay } from "../types";
 
 interface ProfilePageProps {
   onNavigate: (view: AppView) => void;
@@ -19,6 +20,7 @@ type ProfileSection = "profile" | "achievements" | "privacy";
 export function ProfilePage({ onNavigate }: ProfilePageProps) {
   const {
     user,
+    token,
     updateProfile,
     updateProfileDetails,
     updateProfilePrivacy,
@@ -43,6 +45,22 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
   const [detailsMessage, setDetailsMessage] = useState("");
   const [error, setError] = useState("");
   const [activeSection, setActiveSection] = useState<ProfileSection>("profile");
+  const [timerDisplay, setTimerDisplay] = useState<TimerDisplay | null>(null);
+  const [savingTimerDisplay, setSavingTimerDisplay] = useState(false);
+  const [timerDisplayMessage, setTimerDisplayMessage] = useState("");
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    getSettings(token)
+      .then((settings) => {
+        if (active) setTimerDisplay(settings.timer_display ?? "classic");
+      })
+      .catch((requestError: unknown) => {
+        if (active) handleError(requestError);
+      });
+    return () => { active = false; };
+  }, [token]);
 
   useEffect(() => {
     setUsername(user?.username ?? "");
@@ -168,6 +186,22 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
       handleError(requestError);
     } finally {
       setSavingPrivacy(false);
+    }
+  }
+
+  async function changeTimerDisplay(display: TimerDisplay) {
+    if (!token || savingTimerDisplay || timerDisplay === display) return;
+    setError("");
+    setTimerDisplayMessage("");
+    setSavingTimerDisplay(true);
+    try {
+      const settings = await updateTimerDisplay(token, display);
+      setTimerDisplay(settings.timer_display);
+      setTimerDisplayMessage("Вид таймера сохранён");
+    } catch (requestError) {
+      handleError(requestError);
+    } finally {
+      setSavingTimerDisplay(false);
     }
   }
 
@@ -309,6 +343,23 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                 {detailsMessage && <span className="save-success">{detailsMessage}</span>}
               </div>
             </form>
+
+            <section className="profile-card">
+              <div className="profile-card-heading">
+                <h2>Вид таймера</h2>
+              </div>
+              <div className="timer-display-options" role="group" aria-label="Вид таймера">
+                <button type="button" className="button button-quiet" aria-pressed={timerDisplay === "classic"}
+                  disabled={timerDisplay === null || savingTimerDisplay} onClick={() => void changeTimerDisplay("classic")}>
+                  Обычный
+                </button>
+                <button type="button" className="button button-quiet" aria-pressed={timerDisplay === "growth"}
+                  disabled={timerDisplay === null || savingTimerDisplay} onClick={() => void changeTimerDisplay("growth")}>
+                  Рост помидора
+                </button>
+              </div>
+              <span className="save-success" role="status">{savingTimerDisplay ? "Сохраняем…" : timerDisplayMessage}</span>
+            </section>
 
             <section className="profile-card">
               <div className="profile-card-heading">

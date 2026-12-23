@@ -115,6 +115,10 @@ func run() error {
 		middleware.RequireAuth(authService, http.HandlerFunc(settingsHandler.Update)),
 	)
 	mux.Handle(
+		"PATCH /api/settings/timer-display",
+		middleware.RequireAuth(authService, http.HandlerFunc(settingsHandler.UpdateTimerDisplay)),
+	)
+	mux.Handle(
 		"POST /api/sessions/start",
 		middleware.RequireAuth(authService, http.HandlerFunc(sessionHandler.Start)),
 	)

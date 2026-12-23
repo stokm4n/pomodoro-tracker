@@ -29,7 +29,7 @@ func (r *SettingsRepository) GetByUser(
 		ctx,
 		`SELECT user_id, work_duration_minutes, short_break_minutes,
 		        long_break_minutes, notifications_enabled, notification_sound,
-		        notification_volume, updated_at
+		        notification_volume, timer_display, updated_at
 		 FROM user_settings
 		 WHERE user_id = $1`,
 		userID,
@@ -53,7 +53,7 @@ func (r *SettingsRepository) Update(
 		 WHERE user_id = $1
 		 RETURNING user_id, work_duration_minutes, short_break_minutes,
 		           long_break_minutes, notifications_enabled, notification_sound,
-		           notification_volume, updated_at`,
+		           notification_volume, timer_display, updated_at`,
 		settings.UserID,
 		settings.WorkDurationMinutes,
 		settings.ShortBreakMinutes,
@@ -66,6 +66,20 @@ func (r *SettingsRepository) Update(
 		return model.Settings{}, err
 	}
 	return updated, nil
+}
+
+func (r *SettingsRepository) UpdateTimerDisplay(ctx context.Context, userID int64, display string) (model.Settings, error) {
+	return scanSettings(r.db.QueryRow(
+		ctx,
+		`UPDATE user_settings
+		 SET timer_display = $2, updated_at = NOW()
+		 WHERE user_id = $1
+		 RETURNING user_id, work_duration_minutes, short_break_minutes,
+		           long_break_minutes, notifications_enabled, notification_sound,
+		           notification_volume, timer_display, updated_at`,
+		userID,
+		display,
+	))
 }
 
 type settingsRow interface {
@@ -82,6 +96,7 @@ func scanSettings(row settingsRow) (model.Settings, error) {
 		&settings.NotificationsEnabled,
 		&settings.NotificationSound,
 		&settings.NotificationVolume,
+		&settings.TimerDisplay,
 		&settings.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {

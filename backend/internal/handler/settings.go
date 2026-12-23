@@ -89,3 +89,35 @@ func (h *SettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
 }
+
+func (h *SettingsHandler) UpdateTimerDisplay(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authorization required")
+		return
+	}
+
+	var request struct {
+		TimerDisplay string `json:"timer_display"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+
+	settings, err := h.settings.UpdateTimerDisplay(r.Context(), user.ID, request.TimerDisplay)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidTimerDisplay):
+			writeError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, service.ErrSettingsNotFound):
+			writeError(w, http.StatusNotFound, err.Error())
+		default:
+			log.Printf("update timer display: %v", err)
+			writeError(w, http.StatusInternalServerError, "internal server error")
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
+}
