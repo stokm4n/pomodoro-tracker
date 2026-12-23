@@ -1598,40 +1598,25 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
   transition: fill 1s linear;
 }
 
-.tomato-growth__progress {
-  width: 76%;
-  margin: -2px 0 5px;
-}
-
-.tomato-growth__time-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 5px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.tomato-growth__time-row strong {
-  color: var(--text);
-  font-size: 16px;
+.tomato-growth__time {
+  position: static;
+  z-index: auto;
+  margin-top: 1px;
+  color: var(--tomato);
+  font-family: "Unbounded", sans-serif;
+  font-size: clamp(20px, 4vw, 26px);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1;
 }
 
-.tomato-growth__track {
-  overflow: hidden;
-  height: 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--tomato) 14%, var(--surface));
-}
-
-.tomato-growth__track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #7aaf60, var(--tomato));
-  transition: width 0.8s ease;
+.timer-card-embedded .timer-clock--growth .tomato-growth__time {
+  position: static;
+  z-index: auto;
+  font-family: "Unbounded", sans-serif;
+  font-size: clamp(20px, 4vw, 26px);
+  letter-spacing: -0.045em;
+  line-height: 1;
 }
 
 .deep-focus-content .tomato-growth {
@@ -1680,8 +1665,7 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
 @media (prefers-reduced-motion: reduce) {
   .tomato-growth__part,
   .tomato-growth__stem,
-  .tomato-growth__fruit,
-  .tomato-growth__track span {
+  .tomato-growth__fruit {
     transition: none;
   }
 }

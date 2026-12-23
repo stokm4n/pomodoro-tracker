@@ -87,15 +87,7 @@ export function TomatoGrowth({ progress, timerText }: { progress: number; timerT
         <path d="M76 153h68" stroke="#61402a" strokeWidth="3" strokeLinecap="round" />
       </svg>
       <span className="tomato-growth__stage" aria-hidden="true">{stage}</span>
-      <div className="tomato-growth__progress" aria-hidden="true">
-        <div className="tomato-growth__time-row">
-          <span>Осталось</span>
-          <strong>{timerText}</strong>
-        </div>
-        <div className="tomato-growth__track">
-          <span style={{ width: `${(1 - progress) * 100}%` }} />
-        </div>
-      </div>
+      <strong className="tomato-growth__time" aria-hidden="true">{timerText}</strong>
     </div>
   );
 }
