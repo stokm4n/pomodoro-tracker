@@ -25,6 +25,7 @@ var (
 type taskRepository interface {
 	Create(context.Context, int64, string, string) (model.Task, error)
 	ListByUser(context.Context, int64) ([]model.Task, error)
+	DeleteAll(context.Context, int64) error
 	Update(context.Context, int64, int64, string, string, string) (model.Task, error)
 	Delete(context.Context, int64, int64) error
 	DeletePermanently(context.Context, int64, int64) error
@@ -53,6 +54,10 @@ func (s *TaskService) Create(
 
 func (s *TaskService) List(ctx context.Context, userID int64) ([]model.Task, error) {
 	return s.tasks.ListByUser(ctx, userID)
+}
+
+func (s *TaskService) DeleteAll(ctx context.Context, userID int64) error {
+	return s.tasks.DeleteAll(ctx, userID)
 }
 
 func (s *TaskService) Update(

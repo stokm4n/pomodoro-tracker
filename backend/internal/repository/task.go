@@ -80,6 +80,20 @@ func (r *TaskRepository) ListByUser(
 	return tasks, nil
 }
 
+func (r *TaskRepository) DeleteAll(ctx context.Context, userID int64) error {
+	_, err := r.db.Exec(
+		ctx,
+		`UPDATE tasks
+		 SET deleted_at = NOW(), updated_at = NOW()
+		 WHERE user_id = $1 AND deleted_at IS NULL`,
+		userID,
+	)
+	if err != nil {
+		return fmt.Errorf("delete all tasks: %w", err)
+	}
+	return nil
+}
+
 func (r *TaskRepository) Update(
 	ctx context.Context,
 	userID int64,

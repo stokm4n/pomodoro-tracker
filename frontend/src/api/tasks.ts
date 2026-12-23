@@ -40,3 +40,7 @@ export function deleteTask(token: string, taskId: number): Promise<void> {
   return apiRequest<void>(`/tasks/${taskId}`, { method: "DELETE" }, token);
 }
 
+export function deleteAllTasks(token: string): Promise<void> {
+  return apiRequest<void>("/tasks", { method: "DELETE" }, token);
+}
+

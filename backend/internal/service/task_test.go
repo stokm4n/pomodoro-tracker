@@ -40,6 +40,8 @@ func (r *taskRepositoryStub) ListByUser(context.Context, int64) ([]model.Task, e
 	return nil, nil
 }
 
+func (r *taskRepositoryStub) DeleteAll(context.Context, int64) error { return nil }
+
 func (r *taskRepositoryStub) Update(
 	_ context.Context,
 	userID int64,

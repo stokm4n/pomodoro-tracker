@@ -1571,7 +1571,7 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
 .tomato-growth {
   display: grid;
   justify-items: center;
-  width: min(45vw, 174px);
+  width: min(52vw, 206px);
 }
 
 .tomato-growth svg {
@@ -1587,15 +1587,60 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
 }
 
 .tomato-growth__part {
-  transition: transform 1s linear;
+  transition: transform 1.15s cubic-bezier(.2, .75, .25, 1);
 }
 
 .tomato-growth__stem {
-  transition: stroke-dashoffset 1s linear;
+  transition: stroke-dashoffset 1.1s cubic-bezier(.2, .75, .25, 1);
+}
+
+.tomato-growth__flower,
+.tomato-growth__fruit-group {
+  transition: transform 1.2s cubic-bezier(.2, .75, .25, 1), opacity 1s ease;
+}
+
+.tomato-growth__branch {
+  transition: opacity 0.8s ease;
 }
 
 .tomato-growth__fruit {
-  transition: fill 1s linear;
+  transition: fill 1.2s ease;
+}
+
+.tomato-growth__progress {
+  width: 76%;
+  margin: -2px 0 5px;
+}
+
+.tomato-growth__time-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tomato-growth__time-row strong {
+  color: var(--text);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tomato-growth__track {
+  overflow: hidden;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tomato) 14%, var(--surface));
+}
+
+.tomato-growth__track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7aaf60, var(--tomato));
+  transition: width 0.8s ease;
 }
 
 .deep-focus-content .tomato-growth {
@@ -1630,7 +1675,11 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
 @media (prefers-reduced-motion: reduce) {
   .tomato-growth__part,
   .tomato-growth__stem,
-  .tomato-growth__fruit {
+  .tomato-growth__fruit,
+  .tomato-growth__flower,
+  .tomato-growth__fruit-group,
+  .tomato-growth__branch,
+  .tomato-growth__track span {
     transition: none;
   }
 }
@@ -2991,6 +3040,21 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
+}
+
+.task-list-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.task-list-heading-actions .text-button {
+  font-size: 13px;
+}
+
+.task-list-heading-actions .text-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .dashboard-grid {

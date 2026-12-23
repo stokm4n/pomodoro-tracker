@@ -21,6 +21,7 @@ export function TasksPage({ onNavigate, selectedTaskId, onSelectTask }: TasksPag
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
+  const [clearingAll, setClearingAll] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -117,6 +118,26 @@ export function TasksPage({ onNavigate, selectedTaskId, onSelectTask }: TasksPag
     }
   }
 
+  async function clearAllTasks() {
+    if (
+      !token
+      || tasks.length === 0
+      || clearingAll
+      || !window.confirm("Очистить список задач? История сессий и статистика сохранятся.")
+    ) return;
+    setClearingAll(true);
+    setError("");
+    try {
+      await tasksApi.deleteAllTasks(token);
+      setTasks([]);
+      onSelectTask(null);
+    } catch (requestError) {
+      handleRequestError(requestError);
+    } finally {
+      setClearingAll(false);
+    }
+  }
+
   function selectTask(taskId: number) {
     onSelectTask(selectedTaskId === taskId ? null : taskId);
   }
@@ -167,44 +188,54 @@ export function TasksPage({ onNavigate, selectedTaskId, onSelectTask }: TasksPag
             <TaskForm submitting={submitting} onSubmit={createTask} />
 
             <section className="task-list-card" aria-labelledby="task-list-title">
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow">Список</span>
-                <h2 id="task-list-title">Ваши задачи</h2>
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow">Список</span>
+                  <h2 id="task-list-title">Ваши задачи</h2>
+                </div>
+                <div className="task-list-heading-actions">
+                  <span className="task-count">{tasks.length}</span>
+                  <button
+                    className="text-button text-button-danger"
+                    type="button"
+                    disabled={tasks.length === 0 || clearingAll || loading}
+                    onClick={() => void clearAllTasks()}
+                  >
+                    {clearingAll ? "Очищаем…" : "Очистить все"}
+                  </button>
+                </div>
               </div>
-              <span className="task-count">{tasks.length}</span>
-            </div>
 
-            {selectedTask && (
-              <div className="selected-task-banner">
-                <span>Выбрано для следующего Pomodoro</span>
-                <strong>{selectedTask.title}</strong>
-              </div>
-            )}
+              {selectedTask && (
+                <div className="selected-task-banner">
+                  <span>Выбрано для следующего Pomodoro</span>
+                  <strong>{selectedTask.title}</strong>
+                </div>
+              )}
 
-            {loading ? (
-              <div className="empty-state">Загружаем задачи…</div>
-            ) : tasks.length === 0 ? (
-              <div className="empty-state">
-                <span className="empty-mark" aria-hidden="true">01</span>
-                <h3>Начните с одной задачи</h3>
-                <p>Добавьте первое дело слева — оно появится здесь.</p>
-              </div>
-            ) : (
-              <ul className="task-list">
-                {tasks.map((task) => (
-                  <TaskItem
-                    key={task.id}
-                    task={task}
-                    busy={busyTaskId === task.id}
-                    selected={selectedTaskId === task.id}
-                    onSelect={selectTask}
-                    onUpdate={updateTask}
-                    onDelete={deleteTask}
-                  />
-                ))}
-              </ul>
-            )}
+              {loading ? (
+                <div className="empty-state">Загружаем задачи…</div>
+              ) : tasks.length === 0 ? (
+                <div className="empty-state">
+                  <span className="empty-mark" aria-hidden="true">01</span>
+                  <h3>Начните с одной задачи</h3>
+                  <p>Добавьте первое дело слева — оно появится здесь.</p>
+                </div>
+              ) : (
+                <ul className="task-list">
+                  {tasks.map((task) => (
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      busy={clearingAll || busyTaskId === task.id}
+                      selected={selectedTaskId === task.id}
+                      onSelect={selectTask}
+                      onUpdate={updateTask}
+                      onDelete={deleteTask}
+                    />
+                  ))}
+                </ul>
+              )}
             </section>
           </div>
         </div>

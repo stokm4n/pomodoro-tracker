@@ -3,7 +3,7 @@ import * as settingsApi from "../api/settings";
 import { ApiError } from "../api/client";
 import { AppHeader } from "../components/AppHeader";
 import { useAuth } from "../context/AuthContext";
-import type { AppView, NotificationSound, SettingsInput } from "../types";
+import type { AppView, NotificationSound, SettingsInput, TimerDisplay } from "../types";
 import {
   getNotificationAudioContext,
   playNotificationSound,
@@ -51,12 +51,16 @@ export function SettingsPage({ onNavigate }: SettingsPageProps) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState("");
+  const [timerDisplay, setTimerDisplay] = useState<TimerDisplay>("classic");
+  const [savingTimerDisplay, setSavingTimerDisplay] = useState(false);
+  const [timerDisplayMessage, setTimerDisplayMessage] = useState("");
   useEffect(() => {
     if (!token) return;
 
     settingsApi
       .getSettings(token)
       .then((settings) => {
+        setTimerDisplay(settings.timer_display ?? "classic");
         setForm({
           work_duration_minutes: String(settings.work_duration_minutes),
           short_break_minutes: String(settings.short_break_minutes),
@@ -83,6 +87,22 @@ export function SettingsPage({ onNavigate }: SettingsPageProps) {
         ? requestError.message
         : "Не удалось связаться с сервером",
     );
+  }
+
+  async function changeTimerDisplay(display: TimerDisplay) {
+    if (!token || savingTimerDisplay || timerDisplay === display) return;
+    setSavingTimerDisplay(true);
+    setTimerDisplayMessage("");
+    setError("");
+    try {
+      const settings = await settingsApi.updateTimerDisplay(token, display);
+      setTimerDisplay(settings.timer_display);
+      setTimerDisplayMessage("Вид таймера сохранён");
+    } catch (requestError) {
+      handleError(requestError);
+    } finally {
+      setSavingTimerDisplay(false);
+    }
   }
 
   function setDuration(field: DurationField, value: string) {
@@ -364,6 +384,38 @@ export function SettingsPage({ onNavigate }: SettingsPageProps) {
                     </div>
                   </label>
                 </div>
+              </section>
+
+              <section className="sound-settings" aria-labelledby="timer-display-title">
+                <div className="sound-settings-heading">
+                  <div>
+                    <strong id="timer-display-title">Вид таймера</strong>
+                    <span>Выберите отображение рабочего интервала и перерыва</span>
+                  </div>
+                </div>
+                <div className="timer-display-options" role="group" aria-label="Вид таймера">
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    aria-pressed={timerDisplay === "classic"}
+                    disabled={savingTimerDisplay}
+                    onClick={() => void changeTimerDisplay("classic")}
+                  >
+                    Обычный
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    aria-pressed={timerDisplay === "growth"}
+                    disabled={savingTimerDisplay}
+                    onClick={() => void changeTimerDisplay("growth")}
+                  >
+                    Рост помидора
+                  </button>
+                </div>
+                <span className="save-success" role="status">
+                  {savingTimerDisplay ? "Сохраняем…" : timerDisplayMessage}
+                </span>
               </section>
 
               <div className="settings-actions">

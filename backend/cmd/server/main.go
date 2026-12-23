@@ -95,6 +95,10 @@ func run() error {
 		middleware.RequireAuth(authService, http.HandlerFunc(taskHandler.List)),
 	)
 	mux.Handle(
+		"DELETE /api/tasks",
+		middleware.RequireAuth(authService, http.HandlerFunc(taskHandler.DeleteAll)),
+	)
+	mux.Handle(
 		"PUT /api/tasks/{id}",
 		middleware.RequireAuth(authService, http.HandlerFunc(taskHandler.Update)),
 	)
