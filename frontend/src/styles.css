@@ -1649,7 +1649,7 @@ time.activity-day:not(.is-future):hover .activity-tooltip {
   gap: 8px;
 }
 
-.timer-display-settings {
+.sound-settings.timer-display-settings {
   margin-top: 10px;
   padding: 14px 18px;
 }
