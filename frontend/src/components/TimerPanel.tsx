@@ -638,13 +638,15 @@ export function TimerPanel({
               </div>
 
               <div className={`timer-clock ${showGrowth ? "timer-clock--growth" : ""} ${session?.status === "running" ? "is-running" : ""}`}>
-                <span className="timer-state">
-                  {session?.status === "running"
-                    ? "Идёт отсчёт"
-                    : session?.status === "paused"
-                      ? "На паузе"
-                      : "Готов к запуску"}
-                </span>
+                {!showGrowth && (
+                  <span className="timer-state">
+                    {session?.status === "running"
+                      ? "Идёт отсчёт"
+                      : session?.status === "paused"
+                        ? "На паузе"
+                        : "Готов к запуску"}
+                  </span>
+                )}
                 {showGrowth
                   ? <TomatoGrowth progress={growthProgress} timerText={formatTimer(growthRemaining)} />
                   : <strong aria-live="polite">{timerText}</strong>}
