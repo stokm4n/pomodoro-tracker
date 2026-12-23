@@ -647,10 +647,15 @@ export function TimerPanel({
                         : "Готов к запуску"}
                   </span>
                 )}
+                {showGrowth && (
+                  <span className="timer-phase-label">
+                    {sessionLabels[session?.session_type ?? sessionType]}
+                  </span>
+                )}
                 {showGrowth
                   ? <TomatoGrowth progress={growthProgress} timerText={formatTimer(growthRemaining)} />
                   : <strong aria-live="polite">{timerText}</strong>}
-                <span>{sessionLabels[session?.session_type ?? sessionType]}</span>
+                {!showGrowth && <span>{sessionLabels[session?.session_type ?? sessionType]}</span>}
               </div>
 
               <div className="timer-controls">
