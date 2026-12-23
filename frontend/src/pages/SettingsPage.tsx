@@ -386,7 +386,7 @@ export function SettingsPage({ onNavigate }: SettingsPageProps) {
                 </div>
               </section>
 
-              <section className="sound-settings" aria-labelledby="timer-display-title">
+              <section className="sound-settings timer-display-settings" aria-labelledby="timer-display-title">
                 <div className="sound-settings-heading">
                   <div>
                     <strong id="timer-display-title">Вид таймера</strong>
